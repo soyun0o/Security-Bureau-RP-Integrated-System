@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"> 
+  <title>보안국 통합 시스템</title>
+  <style>
+    /* === [기본 설정 및 다크모드] === */
+    :root {
+        --bg-color: #f0f2f5; --container-bg: #ffffff; --text-main: #333333; --text-sub: #555555;
+        --border-color: #dddddd; --input-bg: #ffffff; --input-border: #dddddd;
+        --navbar-bg: #2c3e50; --item-hover: #f9f9f9; --badge-color: #555;
+        --panel-bg: rgba(255, 255, 255, 0.95); --panel-shadow: rgba(0,0,0,0.2);
+    }
+    [data-theme="dark"] {
+        --bg-color: #18191a; --container-bg: #242526; --text-main: #e4e6eb; --text-sub: #b0b3b8;
+        --border-color: #3e4042; --input-bg: #3a3b3c; --input-border: #555;
+        --navbar-bg: #242526; --item-hover: #3a3b3c; --badge-color: #ccc;
+        --panel-bg: rgba(36, 37, 38, 0.95); --panel-shadow: rgba(0,0,0,0.5);
+    }
+    body { margin: 0; padding: 0; background-color: var(--bg-color); color: var(--text-main); font-family: 'Pretendard', sans-serif; transition: 0.3s; user-select: none; }
+
+    /* === [왼쪽 상단 모서리 고정 패널 (출퇴근)] === */
+    .commute-panel {
+        position: fixed; top: 10px; left: 10px;
+        background-color: var(--panel-bg); padding: 12px; border-radius: 8px;
+        box-shadow: 0 4px 15px var(--panel-shadow); z-index: 2000; width: 140px;
+        border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 6px;
+    }
+    .panel-title { font-size: 13px; font-weight: bold; color: var(--text-main); text-align: center; margin-bottom: 2px; }
+    .commute-input { width: 100%; padding: 6px; font-size: 13px; border: 1px solid var(--input-border); border-radius: 4px; background-color: var(--input-bg); color: var(--text-main); text-align: center; box-sizing: border-box; }
+    .commute-btn { width: 100%; padding: 8px; font-size: 13px; font-weight: bold; border: none; border-radius: 4px; cursor: pointer; transition: 0.3s; background-color: #27ae60; color: white; margin-top: 4px; }
+    .commute-btn:hover { background-color: #219150; }
+    .commute-btn.working { background-color: #e74c3c; animation: pulse 2s infinite; }
+    .commute-btn.working:hover { background-color: #c0392b; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.7); } 70% { box-shadow: 0 0 0 8px rgba(231, 76, 60, 0); } 100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); } }
+
+    /* === [네비게이션 바 (중앙 정렬)] === */
+    .navbar { 
+        background-color: var(--navbar-bg); padding: 15px; 
+        position: sticky; top: 0; z-index: 100; 
+        display: flex; justify-content: center; align-items: center; gap: 15px; 
+    }
+    .nav-btn { background-color: transparent; color: #bdc3c7; border: 2px solid transparent; padding: 8px 15px; font-size: 16px; font-weight: bold; cursor: pointer; border-radius: 25px; transition: 0.3s; white-space: nowrap; }
+    .nav-btn.active { background-color: #fff; color: #2c3e50; }
+    .nav-btn:hover { color: white; background-color: rgba(255,255,255,0.1); }
+    .theme-btn { position: absolute; right: 20px; background: none; border: none; font-size: 20px; cursor: pointer; }
+
+    /* 모바일 반응형 */
+    @media (max-width: 600px) {
+        .commute-panel { width: 100px; padding: 8px; top: 5px; left: 5px; font-size: 11px; }
+        .commute-input { font-size: 11px; padding: 4px; }
+        .commute-btn { font-size: 11px; padding: 5px; }
+        .navbar { justify-content: flex-end; padding-right: 50px; gap: 5px; }
+        .nav-btn { font-size: 13px; padding: 6px 8px; }
+    }
+
+    /* === [공통 레이아웃] === */
+    .page-section { display: none; padding: 40px 20px; justify-content: center; }
+    .page-section.active { display: flex; }
+    .container-box { background-color: var(--container-bg); padding: 30px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 100%; max-width: 600px; }
+    h2 { text-align: center; color: var(--text-main); margin-top: 0; margin-bottom: 20px; }
+    
+    .input-group { margin-bottom: 20px; text-align: left; }
+    label { display: block; margin-bottom: 8px; font-weight: bold; color: var(--text-sub); }
+    input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--input-border); border-radius: 8px; font-size: 16px; background-color: var(--input-bg); color: var(--text-main); text-align: center; box-sizing: border-box; }
+    .submit-btn { width: 100%; padding: 15px; background-color: #333; color: white; border: none; border-radius: 8px; font-size: 18px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+    
+    /* === [RP/벌금 스타일] === */
+    .rp-grid { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    .rp-select-btn { padding: 12px 5px; width: 30%; flex-grow: 1; border: 2px solid var(--border-color); border-radius: 8px; font-weight: bold; color: var(--text-sub); cursor: pointer; text-align: center; font-size: 14px; }
+    .rp-select-btn.selected { background-color: #e3f2fd; border-color: #2196F3; color: #2196F3; }
+    [data-theme="dark"] .rp-select-btn.selected { background-color: #1a3b5c; border-color: #64b5f6; color: #64b5f6; }
+    
+    .radio-label-box { flex:1; text-align:center; padding:10px; border:2px solid var(--border-color); border-radius:8px; cursor:pointer; color: var(--text-main); }
+    .radio-label-box.active-win { background-color: #e3f2fd; border-color: #2196F3; color: #2196F3; }
+    [data-theme="dark"] .radio-label-box.active-win { background-color: #1a3b5c; border-color: #64b5f6; color: #64b5f6; }
+    .radio-label-box.active-lose { background-color: #ffebee; border-color: #f44336; color: #f44336; }
+    [data-theme="dark"] .radio-label-box.active-lose { background-color: #5c1a1a; border-color: #ef5350; color: #ef5350; }
+
+    /* 벌금 계산기 */
+    .tab-menu { display: flex; gap: 5px; margin-bottom: 15px; }
+    .tab-btn { flex: 1; padding: 12px; background-color: var(--bg-color); color: var(--text-sub); border: none; border-radius: 5px; font-weight: bold; cursor: pointer; }
+    .tab-btn.tab-active { background-color: #34495e; color: white; }
+    [data-theme="dark"] .tab-btn.tab-active { background-color: #4a90e2; }
+    .calc-content { display: none; }
+    .item { margin: 8px 0; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; display: flex; align-items: center; background-color: var(--container-bg); cursor: pointer; }
+    .item.disabled { opacity: 0.3; pointer-events: none; }
+    .item input { width: auto; transform: scale(1.5); margin-right: 15px; }
+    .badge { margin-left: auto; font-size: 13px; font-weight: bold; color: var(--badge-color); }
+    .result-box { position: sticky; bottom: 0; background-color: var(--container-bg); border-top: 3px double var(--border-color); padding-top: 20px; margin-top: 20px; z-index: 10; }
+    .total-fine { color: #c0392b; font-weight: 900; font-size: 22px; }
+    [data-theme="dark"] .total-fine { color: #ff6b6b; }
+    .deduct-input { width: 100px !important; color: #27ae60; border: 2px solid #27ae60; font-weight: bold; }
+    .reset-btn { width: 100%; padding: 12px; background-color: #e74c3c; color: white; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; margin-top: 15px; }
+  </style>
+</head>
+<body>
+
+  <div class="commute-panel">
+    <div class="panel-title">📅 출퇴근</div>
+    <input type="text" id="commute-uid" class="commute-input" placeholder="고유번호" onchange="saveCommuteInfo()">
+    <input type="text" id="commute-name" class="commute-input" placeholder="이름" onchange="saveCommuteInfo()">
+    <button id="commute-btn" class="commute-btn" onclick="toggleCommute()">🏢 출근하기</button>
+  </div>
+
+  <div class="navbar">
+    <button class="nav-btn active" onclick="switchPage('page-record')">📝 RP 실적</button>
+    <button class="nav-btn" onclick="switchPage('page-calc')">⚖️ 벌금 계산기</button>
+    <button class="nav-btn" onclick="switchPage('page-notice')">📢 사이드 공지</button>
+    <button class="theme-btn" onclick="toggleTheme()">🌙</button>
+  </div>
+
+  <div id="page-record" class="page-section active">
+    <div class="container-box" style="max-width: 400px;">
+      <h2>📊 RP 실적 등록</h2>
+      <form name="rpForm">
+        <div class="input-group">
+          <label>고유번호</label>
+          <input type="text" name="uid" id="rp-uid" placeholder="예: 1004" required onchange="saveRpInfo()">
+        </div>
+        <div class="input-group">
+          <label>이름</label>
+          <input type="text" name="userName" id="rp-name" placeholder="닉네임 입력" required onchange="saveRpInfo()">
+        </div>
+        <div class="input-group">
+          <label>RP 종류</label>
+          <select name="rpType">
+            <option value="ATM">ATM </option>
+            <option value="편의점">편의점</option>
+            <option value="빈집털이">빈집털이</option>
+            <option value="북부은행">북부은행</option>
+            <option value="닭공장털이">닭공장털이</option>
+            <option value="도주">도주</option>
+            <option value="즉흥">즉흥</option>
+            <option value="수배">수배</option>
+            <option value="영장">영장</option>
+          </select>
+        </div>
+        <div class="input-group">
+            <label>결과</label>
+            <div style="display: flex; gap: 10px;">
+                <label class="radio-label-box" id="label-win">
+                    <input type="radio" name="result" value="승리" style="display:none" onchange="updateRadioStyle()"> 🏆 승리
+                </label>
+                <label class="radio-label-box" id="label-lose">
+                    <input type="radio" name="result" value="패배" style="display:none" onchange="updateRadioStyle()"> ❌ 패배
+                </label>
+            </div>
+        </div>
+        <button type="button" class="submit-btn" onclick="submitForm()">등록하기</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="page-calc" class="page-section">
+    <div class="container-box">
+      <h2>⚖️ 보안국 벌금 계산기</h2>
+      <div class="tab-menu">
+        <button class="tab-btn tab-active" onclick="openCalcTab(event, 'tab-traffic')">🚦 교통</button>
+        <button class="tab-btn" onclick="openCalcTab(event, 'tab-story')">🔫 스토리</button>
+        <button class="tab-btn" onclick="openCalcTab(event, 'tab-public')">🕋 공무원</button>
+      </div>
+
+      <div id="tab-traffic" class="calc-content" style="display: block;">
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="5000000" data-time="0" onchange="updateState()"> 신호 위반</label><span class="badge">$5,000,000</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="5000000" data-time="0" onchange="updateState()"> 속도위반</label><span class="badge">$5,000,000</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="7000000" data-time="0" onchange="updateState()"> 역주행</label><span class="badge">$7,000,000</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="10000000" data-time="0" onchange="updateState()"> 스턴트</label><span class="badge">$10,000,000</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="5000000" data-time="0" onchange="updateState()"> 인도침범</label><span class="badge">$5,000,000</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="7000000" data-time="0" onchange="updateState()"> 인도주행</label><span class="badge">$7,000,000</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="7000000" data-time="0" onchange="updateState()"> 공공기물 파손</label><span class="badge">$7,000,000</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="7000000" data-time="0" onchange="updateState()"> 불법유턴</label><span class="badge">$7,000,000</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="7000000" data-time="0" onchange="updateState()"> 소음공해</label><span class="badge">$7,000,000</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="25" onchange="updateState()"> 난폭운전</label><span class="badge">$50,000,000 / 25분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="10000000" data-time="10" onchange="updateState()"> 시민 진로 방해</label><span class="badge">$10,000,000 / 10분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="15" onchange="updateState()"> 공무원 진로 방해</label><span class="badge">$30,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="20000000" data-time="10" onchange="updateState()"> 접촉사고</label><span class="badge">$20,000,000 / 10분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="20" onchange="updateState()"> 뺑소니</label><span class="badge">$50,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="15" onchange="updateState()"> 시민 차량 파손</label><span class="badge">$30,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="20" onchange="updateState()"> 공무원 차량 파손</label><span class="badge">$50,000,000 / 20분</span></div>
+      </div>
+
+      <div id="tab-story" class="calc-content">
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="15" onchange="updateState()"> ATM</label><span class="badge">$50,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="150000000" data-time="15" onchange="updateState()"> 편의점</label><span class="badge">$150,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="10" onchange="updateState()"> 빈집털이</label><span class="badge">$50,000,000 / 10분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="200000000" data-time="25" onchange="updateState()"> 북부은행</label><span class="badge">$200,000,000 / 25분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="300000000" data-time="30" onchange="updateState()"> 닭공장</label><span class="badge">$300,000,000 / 30분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="200000000" data-time="25" onchange="updateState()"> 즉흥 (주최자)</label><span class="badge">$200,000,000 / 25분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="100000000" data-time="15" onchange="updateState()"> 즉흥 (지원자)</label><span class="badge">$100,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="200000000" data-time="30" onchange="updateState()"> 영장</label><span class="badge">$200,000,000 / 30분</span></div>
+      </div>
+
+      <div id="tab-public" class="calc-content">
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="15" onchange="updateState()"> 살인죄</label><span class="badge">$50,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="150000000" data-time="15" onchange="updateState()"> 폭행죄</label><span class="badge">$150,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="10" onchange="updateState()"> 절도죄</label><span class="badge">$50,000,000 / 10분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="15" onchange="updateState()"> 납치죄</label><span class="badge">$50,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="150000000" data-time="15" onchange="updateState()"> 불법물품소지</label><span class="badge">$150,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="10" onchange="updateState()"> 불법무기소지</label><span class="badge">$50,000,000 / 10분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="40000000" data-time="10" onchange="updateState()"> 불법물품밀매/거래</label><span class="badge">$40,000,000 / 10분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="40000000" data-time="15" onchange="updateState()"> 불법무기밀매/거래</label><span class="badge">$40,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="20000000" data-time="20" onchange="updateState()"> 시민 사기</label><span class="badge">$20,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="25" onchange="updateState()"> 공무원 사기</label><span class="badge">$30,000,000 / 25분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="100000000" data-time="25" onchange="updateState()"> 공무원 사칭</label><span class="badge">$100,000,000 / 25분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="20000000" data-time="20" onchange="updateState()"> 남에게 누명</label><span class="badge">$20,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="20000000" data-time="20" onchange="updateState()"> 허위사실 유포</label><span class="badge">$20,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="20" onchange="updateState()"> 거짓진술</label><span class="badge">$30,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="20000000" data-time="20" onchange="updateState()"> 거짓 자백 및 신고</label><span class="badge">$20,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="20" onchange="updateState()"> 공무원 거짓 호출</label><span class="badge">$30,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="20000000" data-time="15" onchange="updateState()"> 시민 거짓 호출</label><span class="badge">$20,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="10" onchange="updateState()"> 집행중 도주</label><span class="badge">$30,000,000 / 10분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="10000000" data-time="20" onchange="updateState()"> 불법 물품/행위 언급</label><span class="badge">$10,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="20000000" data-time="10" onchange="updateState()"> 불법무기 위협</label><span class="badge">$20,000,000 / 10분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="10" onchange="updateState()"> 영업방해</label><span class="badge">$30,000,000 / 10분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="20" onchange="updateState()"> 공무집행 방해</label><span class="badge">$30,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="20" onchange="updateState()"> 공무 지시 불이행</label><span class="badge">$30,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="10000000" data-time="20" onchange="updateState()"> 공모죄</label><span class="badge">$10,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="15" onchange="updateState()"> 공무원 뇌물 전달</label><span class="badge">$30,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="30" onchange="updateState()"> 뇌물 수령</label><span class="badge">$30,000,000 / 30분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="15" onchange="updateState()"> 시민 모욕</label><span class="badge">$30,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="20" onchange="updateState()"> 공무원 모욕</label><span class="badge">$50,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="20" onchange="updateState()"> 지속적 시민모욕</label><span class="badge">$30,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="50000000" data-time="25" onchange="updateState()"> 지속적 공무원 모욕</label><span class="badge">$50,000,000 / 25분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="20" onchange="updateState()"> 증거 변조 및 훼손</label><span class="badge">$30,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="20000000" data-time="20" onchange="updateState()"> 불심검문시 증거훼손</label><span class="badge">$20,000,000 / 20분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="10" onchange="updateState()"> 폭력 협박</label><span class="badge">$30,000,000 / 10분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="30000000" data-time="15" onchange="updateState()"> 무기 및 흉기 협박</label><span class="badge">$30,000,000 / 15분</span></div>
+        <div class="item"><label><input type="checkbox" class="calc-check" data-money="10000000" data-time="15" onchange="updateState()"> 채팅 및 음성 협박</label><span class="badge">$10,000,000 / 15분</span></div>
+      </div>
+
+      <div class="result-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+          <span>구금 감면 (분)</span>
+          <input type="number" id="deduct-time" class="deduct-input" value="0" min="0" oninput="calculate()">
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-weight:bold;">🔴 총 벌금</span>
+          <span class="total-fine">$<span id="display-fine">0</span></span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:5px;">
+          <span style="font-weight:bold;">⚖️ 구금 시간</span>
+          <span class="total-time"><span id="display-time">0</span>분</span>
+        </div>
+        <div style="margin-top:10px; text-align:right; font-size:14px; color:var(--text-sub);">
+             (참고) 남은 시간 보석금: $<span id="display-bail">0</span>
+        </div>
+        <button class="reset-btn" onclick="resetAll()">🔄 전체 초기화</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="page-notice" class="page-section">
+    <div class="container-box">
+      <h2>📢 사이드 공지 생성기</h2>
+      <div class="input-group">
+        <div class="rp-grid" id="rp-buttons-container"></div>
+      </div>
+      <div class="result-area">
+        <textarea id="notice-preview" class="preview-text" placeholder="내용 미리보기"></textarea>
+        <button class="copy-btn" onclick="copyNotice()">📋 복사하기</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===============================================
+    // ★ [구글 앱스 스크립트 주소 입력] ★
+    // 아래 따옴표 안에 '배포된 웹 앱 URL'을 반드시 붙여넣으세요!
+    const SCRIPT_URL ="https://script.google.com/macros/s/AKfycbzbdmcnLdE63uPQAOcsrIDSTFj86aGPngd5-ZKnqcYwUOsKpB4hv8-AwukWylitqibf/exec";
+    // ===============================================
+
+    // 처음 보내주신 모든 공지 데이터 복구
+    const NOTICE_DATA = {
+        "814": "/보안국 Code - 0 발령 Neko 중북부 814번지 ATM에서 강도사건이 발생했습니다.해당 강도 무력화를 위해 Neko소속🎓보안관 00명이 출동중입니다. 시민 여러분은 사이렌 소리가 들리면 갓길로 피해주시길 바랍니다.",
+        "940": "/보안국 Code - 0 발령 Neko 940번지 동부 ATM에서 강도사건이 발생했습니다. 해당 강도 무력화를 위해 Neko소속🎓보안관 00명이 출동중입니다. 시민 여러분은 사이렌 소리가 들리면 갓길로 피해주시길 바랍니다.",
+        "905": "/보안국 Code - 0 발령 Neko 905번지 편의점에서 강도사건이 발생했습니다. 해당 강도 무력화를 위해 Neko 소속🎓보안관 00명이 출동중입니다. 시민 여러분은 사이렌 소리가 들리면 갓길로 피해주시길 바랍니다..",
+        "928": "/보안국 Code - 0 발령 Neko 928번지 편의점에서 강도사건이 발생했습니다. 해당 강도 무력화를 위해 Neko 소속🎓보안관 00명이 출동중입니다. 시민 여러분은 사이렌 소리가 들리면 갓길로 피해주시길 바랍니다..",
+        "957": "/보안국 Code - 0 발령 Neko 957번지 편의점에서 강도사건이 발생했습니다. 해당 강도 무력화를 위해 Neko 소속🎓보안관 00명이 출동중입니다. 시민 여러분은 사이렌 소리가 들리면 갓길로 피해주시길 바랍니다..",
+        "2013": "/보안국 Code - 0 발령 Neko 2013번지 편의점에서 강도사건이 발생했습니다. 해당 강도 무력화를 위해 Neko 소속🎓 보안관 00명이 출동중입니다. 시민 여러분은 사이렌 소리가 들리면 갓길로 피해주시길 바랍니다..",
+        "3030": "/보안국 Code - 0 발령 Neko 3030번지 편의점에서 강도사건이 발생했습니다. 해당 강도 무력화를 위해 Neko 소속🎓 보안관 00명이 출동중입니다. 시민 여러분은 사이렌 소리가 들리면 갓길로 피해주시길 바랍니다..",
+        "닭공장": "/보안국 Code - 0 발령 Neko 3013번지 닭공장에서 강도사건이 발생했습니다. 해당 강도 무력화를 위해 Neko 소속🎓보안관 00명이 출동중입니다. 시민 여러분은 사이렌 소리가 들리면 갓길로 피해주시길 바랍니다.",
+        "북부은행": "/보안국 Code - 0 발령 Neko 3019번지 북부 은행에서 강도사건이 발생했습니다.해당 강도 무력화를 위해 Neko 소속🎓보안관 00명이 출동중입니다. 시민 여러분은 사이렌 소리가 들리면 갓길로 피해주시길 바랍니다..",
+        "북부빈집": "/보안국 Code - 0 발령 Neko 중북부 3029번지 빈집 에서 강도사건이 발생했습니다. 해당 강도 무력화를 위해 Neko 소속 🎓보안관 00명이 출동중입니다. 시민 여러분은 사이렌 소리가 들리면 갓길로 피해주시길 바랍니다.",
+        "출석": "/보안국 닉네임 / 고유번호 : 00시 00분까지 보안국으로 출석바랍니다.",
+        "수배": "/보안국 닉네임 / 고유번호 : 00시 00분 ~ 00시 00분 까지 수배 RP 진행합니다.",
+    };
+
+    window.onload = function() {
+        renderRpButtons();
+        const savedTheme = localStorage.getItem('theme');
+        if(savedTheme === 'dark') { document.body.setAttribute('data-theme', 'dark'); document.querySelector('.theme-btn').innerText = '☀️'; }
+        
+        // 저장된 정보 불러오기
+        ['rpUid', 'rpName', 'commuteUid', 'commuteName'].forEach(key => {
+            const val = localStorage.getItem(key);
+            if(val) {
+                const id = key.replace('rp', 'rp-').replace('commute', 'commute-').toLowerCase();
+                const el = document.getElementById(id);
+                if(el) el.value = val;
+            }
+        });
+
+        if(localStorage.getItem('commuteState') === 'working') setCommuteBtnWorking();
+    };
+
+    // --- [출퇴근 기능] ---
+    function toggleCommute() {
+        const uid = document.getElementById('commute-uid').value;
+        const name = document.getElementById('commute-name').value;
+        if(!uid || !name) { alert("고유번호와 이름을 입력해주세요!"); return; }
+
+        const isWorking = localStorage.getItem('commuteState') === 'working';
+        const type = isWorking ? "퇴근" : "출근";
+        
+        if(!confirm(type + " 하시겠습니까?")) return;
+
+        // 버튼 상태 변경
+        if(isWorking) {
+            setCommuteBtnResting();
+            localStorage.setItem('commuteState', 'resting');
+        } else {
+            setCommuteBtnWorking();
+            localStorage.setItem('commuteState', 'working');
+        }
+
+        // 전송
+        let formData = new FormData();
+        formData.append("uid", uid);
+        formData.append("userName", name);
+        formData.append("rpType", type);
+        formData.append("result", "-");
+        formData.append("commute", "true");
+
+        fetch(SCRIPT_URL, { method: 'POST', body: formData })
+        .then(res => console.log("Success"))
+        .catch(err => alert("전송 실패: " + err));
+    }
+
+    function setCommuteBtnWorking() {
+        const btn = document.getElementById('commute-btn');
+        btn.innerText = "🏠 퇴근하기";
+        btn.classList.add('working');
+    }
+    function setCommuteBtnResting() {
+        const btn = document.getElementById('commute-btn');
+        btn.innerText = "🏢 출근하기";
+        btn.classList.remove('working');
+    }
+
+    // --- [기타 기능들] ---
+    function saveRpInfo() { localStorage.setItem('rpUid', document.getElementById('rp-uid').value); localStorage.setItem('rpName', document.getElementById('rp-name').value); }
+    function saveCommuteInfo() { localStorage.setItem('commuteUid', document.getElementById('commute-uid').value); localStorage.setItem('commuteName', document.getElementById('commute-name').value); }
+    
+    function submitForm() {
+        var form = document.forms['rpForm'];
+        if(!form.uid.value || !form.userName.value || form.result.value === "") { alert("정보를 모두 입력해주세요."); return; }
+        
+        var btn = document.querySelector('#page-record .submit-btn');
+        btn.innerText = "등록 중..."; btn.disabled = true;
+
+        fetch(SCRIPT_URL, { method: 'POST', body: new FormData(form)})
+        .then(() => {
+            alert("✅ 등록 완료!"); form.reset(); updateRadioStyle();
+            form.uid.value = localStorage.getItem('rpUid') || "";
+            form.userName.value = localStorage.getItem('rpName') || "";
+            btn.innerText = "등록하기"; btn.disabled = false;
+        })
+        .catch(() => { alert("오류 발생"); btn.innerText = "등록하기"; btn.disabled = false; });
+    }
+
+    // UI 관련 함수들 (탭전환, 다크모드, 계산기 등)
+    function switchPage(id) {
+        document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        if(id.includes('record')) document.querySelector('.navbar button:nth-child(1)').classList.add('active');
+        if(id.includes('calc')) document.querySelector('.navbar button:nth-child(2)').classList.add('active');
+        if(id.includes('notice')) document.querySelector('.navbar button:nth-child(3)').classList.add('active');
+    }
+    function toggleTheme() {
+        const body = document.body;
+        if(body.getAttribute('data-theme') === 'dark') { body.removeAttribute('data-theme'); localStorage.setItem('theme', 'light'); }
+        else { body.setAttribute('data-theme', 'dark'); localStorage.setItem('theme', 'dark'); }
+    }
+    function updateRadioStyle() {
+        document.querySelectorAll('.radio-label-box').forEach(l => l.classList.remove('active-win', 'active-lose'));
+        if(document.querySelector('input[value="승리"]').checked) document.getElementById('label-win').classList.add('active-win');
+        if(document.querySelector('input[value="패배"]').checked) document.getElementById('label-lose').classList.add('active-lose');
+    }
+    function renderRpButtons() {
+        const c = document.getElementById('rp-buttons-container'); c.innerHTML = '';
+        for(const [k,v] of Object.entries(NOTICE_DATA)) {
+            const b = document.createElement('div'); b.className = 'rp-select-btn'; b.innerText = k;
+            b.onclick = function() { 
+                document.querySelectorAll('.rp-select-btn').forEach(btn=>btn.classList.remove('selected')); 
+                this.classList.add('selected'); document.getElementById('notice-preview').value = v; 
+            };
+            c.appendChild(b);
+        }
+    }
+    function copyNotice() { navigator.clipboard.writeText(document.getElementById('notice-preview').value).then(()=>alert("복사완료!")); }
+    
+    // 계산기 로직
+    function openCalcTab(e, id) {
+        document.querySelectorAll('.calc-content').forEach(c=>c.style.display='none');
+        document.getElementById(id).style.display='block';
+        document.querySelectorAll('.tab-btn').forEach(b=>b.className=b.className.replace(" tab-active",""));
+        e.currentTarget.className += " tab-active";
+    }
+    function updateState() { calculate(); }
+    function calculate() {
+        let money=0, time=0;
+        document.querySelectorAll('.calc-check:checked').forEach(c=>{ money+=parseInt(c.dataset.money); time+=parseInt(c.dataset.time); });
+        let deduct = parseInt(document.getElementById('deduct-time').value) || 0;
+        if(deduct > time) deduct = time;
+        
+        document.getElementById('display-fine').innerText = (money + deduct*2000000).toLocaleString();
+        document.getElementById('display-time').innerText = time - deduct;
+        document.getElementById('display-bail').innerText = ((time - deduct)*2000000).toLocaleString();
+    }
+    function resetAll() { document.querySelectorAll('.calc-check').forEach(c=>c.checked=false); document.getElementById('deduct-time').value=0; calculate(); }
+  </script>
+</body>
+</html>
